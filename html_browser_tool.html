@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高度リアルタイムHTMLエディタ (PPXエクスポート機能付き)</title>
+    <!-- PptxGenJS library for creating PowerPoint files directly in the browser -->
+    <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgenjs.bundle.js"></script>
+    <!-- FontAwesome for professional looking icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background-color: #1e1e1e;
+            color: #e0e0e0;
+        }
+
+        /* ヘッダーデザイン */
+        header {
+            height: 60px;
+            background-color: #2d2d2d;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            border-bottom: 1px solid #3c3c3c;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .logo-area i {
+            color: #e06c75;
+            font-size: 1.5rem;
+        }
+
+        header h1 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            color: #ffffff;
+        }
+
+        /* アクションボタンエリア */
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: none;
+            color: white;
+        }
+
+        .btn-upload {
+            background-color: #3e4451;
+            border: 1px solid #4b5263;
+        }
+
+        .btn-upload:hover {
+            background-color: #4b5263;
+        }
+
+        .btn-download {
+            background-color: #d24726; /* パワポのブランドカラーに近いオレンジ赤 */
+            box-shadow: 0 2px 4px rgba(210, 71, 38, 0.3);
+        }
+
+        .btn-download:hover {
+            background-color: #e05332;
+            transform: translateY(-1px);
+        }
+
+        .btn-download:active {
+            transform: translateY(0);
+        }
+
+        /* 非表示のファイル入力 */
+        #file-input {
+            display: none;
+        }
+
+        /* メインワークスペース */
+        .container {
+            display: flex;
+            height: calc(100% - 60px);
+            width: 100%;
+        }
+
+        /* 左右のパネル */
+        .panel {
+            flex: 1;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .panel-header {
+            background-color: #21252b;
+            padding: 10px 20px;
+            font-size: 0.8rem;
+            color: #9da5b4;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-bottom: 1px solid #181a1f;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        #editor-container {
+            border-right: 2px solid #181a1f;
+        }
+
+        textarea {
+            width: 100%;
+            height: 100%;
+            flex: 1;
+            background-color: #282c34;
+            color: #abb2bf;
+            font-family: 'Fira Code', 'Consolas', 'Source Code Pro', monospace;
+            font-size: 14px;
+            padding: 20px;
+            border: none;
+            resize: none;
+            outline: none;
+            line-height: 1.6;
+        }
+
+        iframe {
+            width: 100%;
+            height: 100%;
+            flex: 1;
+            border: none;
+            background-color: #ffffff;
+        }
+
+        /* 通知トースト */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background-color: #333;
+            color: #fff;
+            padding: 12px 24px;
+            border-radius: 4px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            display: none;
+            z-index: 1000;
+            font-size: 0.9rem;
+            border-left: 4px solid #d24726;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo-area">
+            <i class="fa-solid fa-code-presentation"></i>
+            <h1>HTML Editor & PPTX Exporter</h1>
+        </div>
+        <div class="controls">
+            <!-- アップロードボタン -->
+            <label for="file-input" class="btn btn-upload">
+                <i class="fa-solid fa-cloud-arrow-up"></i> HTMLファイルを開く
+            </label>
+            <input type="file" id="file-input" accept=".html,.htm">
+
+            <!-- パワポダウンロードボタン -->
+            <button class="btn btn-download" id="download-pptx-btn">
+                <i class="fa-solid fa-file-powerpoint"></i> PowerPointとして書き出し
+            </button>
+        </div>
+    </header>
+
+    <div class="container">
+        <!-- 左パネル：エディタ -->
+        <div class="panel" id="editor-container">
+            <div class="panel-header">
+                <i class="fa-solid fa-terminal" style="color: #61afef;"></i> エディタソースコード
+            </div>
+            <textarea id="html-editor" spellcheck="false" placeholder="ここにHTMLコードを入力するか、ファイルをアップロードしてください..."><!-- プレゼンテーション風のデフォルトテンプレート -->
+<div class="slide">
+    <h1>プレゼンテーションタイトル</h1>
+    <h2>サブタイトルをここに記述</h2>
+    <p>このツールは、HTML要素を解析して自動的にPowerPoint（.pptx）スライドへ変換・ダウンロードすることができます。</p>
+    <ul>
+        <li>左側のエディタで自由にHTMLを編集可能</li>
+        <li>既存のHTMLファイルをアップロードして読み込み</li>
+        <li>ボタン一つで瞬時にPPTXファイルを生成</li>
+    </ul>
+</div>
+
+<style>
+    body {
+        font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', sans-serif;
+        background-color: #f5f6fa;
+        color: #333333;
+        padding: 40px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 90vh;
+    }
+    .slide {
+        background: #ffffff;
+        padding: 50px;
+        border-radius: 12px;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.05);
+        max-width: 800px;
+        width: 100%;
+        border-top: 6px solid #d24726;
+    }
+    h1 {
+        font-size: 2.5rem;
+        color: #222;
+        margin-bottom: 10px;
+    }
+    h2 {
+        font-size: 1.5rem;
+        color: #d24726;
+        margin-bottom: 30px;
+        font-weight: 400;
+    }
+    p {
+        font-size: 1.1rem;
+        line-height: 1.8;
+        color: #555;
+        margin-bottom: 20px;
+    }
+    ul {
+        margin-left: 25px;
+    }
+    li {
+        font-size: 1.05rem;
+        margin-bottom: 10px;
+        color: #444;
+    }
+</style></textarea>
+        </div>
+
+        <!-- 右パネル：ライブプレビュー -->
+        <div class="panel">
+            <div class="panel-header">
+                <i class="fa-solid fa-eye" style="color: #98c379;"></i> リアルタイムプレビュー
+            </div>
+            <iframe id="preview-window"></iframe>
+        </div>
+    </div>
+
+    <!-- 通知用トースト -->
+    <div id="toast" class="toast"></div>
+
+    <script>
+        const editor = document.getElementById('html-editor');
+        const preview = document.getElementById('preview-window');
+        const fileInput = document.getElementById('file-input');
+        const downloadBtn = document.getElementById('download-pptx-btn');
+        const toast = document.getElementById('toast');
+
+        // トースト通知を表示する関数
+        function showToast(message) {
+            toast.textContent = message;
+            toast.style.display = 'block';
+            setTimeout(() => {
+                toast.style.display = 'none';
+            }, 3000);
+        }
+
+        // プレビューをリアルタイム更新する関数
+        function updatePreview() {
+            const htmlContent = editor.value;
+            const previewDocument = preview.contentDocument || preview.contentWindow.document;
+            
+            previewDocument.open();
+            previewDocument.write(htmlContent);
+            previewDocument.close();
+        }
+
+        // 1. ファイルアップロード機能の処理
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                editor.value = e.target.result;
+                updatePreview();
+                showToast('ファイルを正常に読み込みました');
+            };
+            reader.readAsText(file);
+        });
+
+        // 2. パワポ（PPTX）生成・ダウンロード機能の処理
+        downloadBtn.addEventListener('click', function() {
+            try {
+                // PptxGenJSインスタンスの作成
+                let pptx = new PptxGenJS();
+                
+                // スライドを1枚追加
+                let slide = pptx.addSlide();
+                
+                // プレビュー内のHTML要素を解析してパワポオブジェクトにマッピング
+                const previewDoc = preview.contentDocument || preview.contentWindow.document;
+                
+                // タイトル（h1）の抽出
+                const h1Element = previewDoc.querySelector('h1');
+                const h1Text = h1Element ? h1Element.textContent.trim() : "HTML Exported Slide";
+                
+                // サブタイトル（h2）の抽出
+                const h2Element = previewDoc.querySelector('h2');
+                const h2Text = h2Element ? h2Element.textContent.trim() : "";
+
+                // 本文（p）の抽出
+                const pElements = previewDoc.querySelectorAll('p');
+                let bodyText = "";
+                pElements.forEach(p => {
+                    bodyText += p.textContent.trim() + "\n\n";
+                });
+
+                // リストアイテム（li）の抽出
+                const liElements = previewDoc.querySelectorAll('li');
+                let bullets = [];
+                liElements.forEach(li => {
+                    bullets.push({ text: li.textContent.trim(), options: { bullet: true, indent: 0 } });
+                });
+
+                // --- スライドのデザイン配置 ---
+                
+                // 上部飾りライン（パワポ風）
+                slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: "100%", h: 0.15, fill: { color: "D24726" } });
+
+                // メインタイトル
+                slide.addText(h1Text, { 
+                    x: 0.8, y: 0.6, w: 11, h: 0.8, 
+                    fontSize: 32, bold: true, color: "222222",
+                    fontFace: "Arial"
+                });
+
+                let currentY = 1.4;
+
+                // サブタイトル（存在する場合）
+                if (h2Text) {
+                    slide.addText(h2Text, { 
+                        x: 0.8, y: currentY, w: 11, h: 0.4, 
+                        fontSize: 18, color: "D24726",
+                        fontFace: "Arial"
+                    });
+                    currentY += 0.7;
+                }
+
+                // 本文テキスト（存在する場合）
+                if (bodyText) {
+                    slide.addText(bodyText.trim(), { 
+                        x: 0.8, y: currentY, w: 11, h: 1.5, 
+                        fontSize: 14, color: "555555",
+                        fontFace: "Arial",
+                        valign: "top"
+                    });
+                    currentY += 1.8;
+                }
+
+                // 箇条書き（存在する場合）
+                if (bullets.length > 0) {
+                    slide.addText(bullets, { 
+                        x: 0.8, y: currentY, w: 11, h: 3.0, 
+                        fontSize: 14, color: "333333",
+                        fontFace: "Arial",
+                        valign: "top",
+                        lineSpacing: 24
+                    });
+                }
+
+                // フッター
+                slide.addText("Generated by HTML Browser Editor", { 
+                    x: 0.8, y: 7.0, w: 5, h: 0.3, 
+                    fontSize: 9, color: "999999",
+                    fontFace: "Arial"
+                });
+
+                // ファイルの保存・ダウンロード実行
+                pptx.writeFile({ fileName: "html-to-presentation.pptx" })
+                    .then(fileName => {
+                        showToast('PowerPointファイルをダウンロードしました');
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        alert('パワポ生成中にエラーが発生しました。');
+                    });
+
+            } catch (error) {
+                console.error(error);
+                alert('PowerPoint生成ライブラリの読み込み、または解析に失敗しました。');
+            }
+        });
+
+        // イベントリスナーの設定
+        editor.addEventListener('input', updatePreview);
+        window.addEventListener('DOMContentLoaded', updatePreview);
+    </script>
+</body>
+</html>
